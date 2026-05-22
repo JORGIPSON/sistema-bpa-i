@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema BPA-I</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useMemo, useState } = React;
+
+    const racaCorOptions = [
+      "1-Branca",
+      "2-Preta",
+      "3-Parda",
+      "4-Amarela",
+      "5-Indígena",
+    ];
+
+    const sexoOptions = ["M", "F"];
+
+    const procedimentosBase = [
+      { procedimento: "ULTRASSONOGRAFIA ABDOMINAL TOTAL", codigo: "0205020046" },
+      { procedimento: "ULTRASSONOGRAFIA OBSTÉTRICA", codigo: "0205020143" },
+      { procedimento: "ULTRASSONOGRAFIA PÉLVICA", codigo: "0205020160" },
+      { procedimento: "ULTRASSONOGRAFIA TRANSVAGINAL", codigo: "0205020186" },
+    ];
+
+    const initialRows = [];
+
+    function App() {
+      const [cabecalho, setCabecalho] = useState({
+        cnsProfissional: "",
+        cnes: "4180763",
+        cbo: "225320",
+        dataProcedimento: "",
+        competencia: "",
+      });
+
+      const [rows, setRows] = useState(initialRows);
+      const [query, setQuery] = useState("");
+      const [form, setForm] = useState({
+        nome: "",
+        cnsPaciente: "",
+        nascimento: "",
+        sexo: "F",
+        racaCor: "3-Parda",
+        cep: "76860000",
+        municipio: "CANDEIAS DO JAMARI",
+        ibge: "110080",
+        logradouroCodigo: "008",
+        endereco: "",
+        numero: "",
+        bairro: "",
+        procedimento: procedimentosBase[0].procedimento,
+        codigo: procedimentosBase[0].codigo,
+      });
+
+      const pendenciasCabecalho = Object.entries(cabecalho)
+        .filter(([, value]) => !String(value).trim()).length;
+
+      const linhasComPendencia = rows.filter((row) => {
+        const obrigatorios = [
+          row.nome,
+          row.cnsPaciente,
+          row.nascimento,
+          row.sexo,
+          row.racaCor,
+          row.cep,
+          row.municipio,
+          row.ibge,
+          row.logradouroCodigo,
+          row.endereco,
+          row.numero,
+          row.bairro,
+          row.procedimento,
+          row.codigo,
+        ];
+        return obrigatorios.some((value) => !String(value || "").trim());
+      }).length;
+
+      const filteredRows = useMemo(() => {
+        const value = query.toLowerCase();
+        return rows.filter(
+          (row) =>
+            row.nome.toLowerCase().includes(value) ||
+            row.cnsPaciente.includes(value) ||
+            row.codigo.includes(value) ||
+            row.procedimento.toLowerCase().includes(value)
+        );
+      }, [rows, query]);
+
+      function updateCabecalho(field, value) {
+        setCabecalho((prev) => ({ ...prev, [field]: value }));
+      }
+
+      function updateForm(field, value) {
+        if (field === "procedimento") {
+          const selected = procedimentosBase.find((item) => item.procedimento === value);
+          setForm((prev) => ({ ...prev, procedimento: value, codigo: selected?.codigo || "" }));
+          return;
+        }
+        setForm((prev) => ({ ...prev, [field]: value }));
+      }
+
+      function addRow() {
+        const obrigatorios = [
+          form.nome,
+          form.cnsPaciente,
+          form.nascimento,
+          form.endereco,
+          form.numero,
+          form.bairro,
+          form.codigo
+        ];
+
+        if (obrigatorios.some((v) => !String(v || "").trim())) {
+          alert("Preencha os campos principais antes de adicionar a produção.");
+          return;
+        }
+
+        setRows((prev) => [{ ...form, id: Date.now() }, ...prev]);
+        setForm((prev) => ({
+          ...prev,
+          nome: "",
+          cnsPaciente: "",
+          nascimento: "",
+          endereco: "",
+          numero: "",
+          bairro: "",
+        }));
+      }
+
+      function removeRow(id) {
+        setRows((prev) => prev.filter((row) => row.id !== id));
+      }
+
+      function clearAll() {
+        if (!confirm("Deseja limpar todas as produções lançadas?")) return;
+        setRows([]);
+      }
+
+      function exportCSV() {
+        const cab = ["CNS Profissional", "CNES", "CBO", "Data Procedimento", "Competência"].join(";");
+        const cabValues = [
+          cabecalho.cnsProfissional,
+          cabecalho.cnes,
+          cabecalho.cbo,
+          cabecalho.dataProcedimento,
+          cabecalho.competencia
+        ].join(";");
+
+        const header = [
+          "Nome",
+          "CNS Paciente",
+          "Nascimento",
+          "Sexo",
+          "Raça/Cor",
+          "CEP",
+          "Município",
+          "IBGE",
+          "Código Logradouro",
+          "Endereço",
+          "Número",
+          "Bairro",
+          "Procedimento",
+          "Código",
+        ].join(";");
+
+        const body = rows
+          .map((row) =>
+            [
+              row.nome,
+              row.cnsPaciente,
+              row.nascimento,
+              row.sexo,
+              row.racaCor,
+              row.cep,
+              row.municipio,
+              row.ibge,
+              row.logradouroCodigo,
+              row.endereco,
+              row.numero,
+              row.bairro,
+              row.procedimento,
+              row.codigo,
+            ].join(";")
+          )
+          .join("\n");
+
+        const csv = `${cab}\n${cabValues}\n\n${header}\n${body}`;
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "producao_bpa_i.csv";
+        link.click();
+        URL.revokeObjectURL(url);
+      }
+
+      return (
+        <div className="min-h-screen bg-slate-50 p-4 md:p-6 text-slate-900">
+          <div className="mx-auto max-w-7xl space-y-6">
+            <section className="flex flex-col gap-4 rounded-3xl bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
+              <div>
+                <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-600">
+                  📄 Sistema de Lançamento de Produção
+                </div>
+                <h1 className="text-3xl font-bold tracking-tight">Produção BPA-I</h1>
+                <p className="mt-2 max-w-2xl text-slate-600">
+                  Protótipo para lançamento padronizado das produções individualizadas, com conferência dos campos necessários para montagem do arquivo BPA-I.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button onClick={exportCSV} className="rounded-2xl bg-slate-900 px-5 py-3 font-semibold text-white hover:bg-slate-700">
+                  ⬇ Exportar CSV
+                </button>
+                <button onClick={clearAll} className="rounded-2xl bg-red-50 px-5 py-3 font-semibold text-red-700 hover:bg-red-100">
+                  Limpar
+                </button>
+              </div>
+            </section>
+
+            <section className="grid gap-4 md:grid-cols-3">
+              <InfoCard titulo="Produções lançadas" valor={rows.length} icone="✅" />
+              <InfoCard titulo="Pendências no cabeçalho" valor={pendenciasCabecalho} icone="⚠️" />
+              <InfoCard titulo="Linhas com pendência" valor={linhasComPendencia} icone="⚠️" />
+            </section>
+
+            <section className="rounded-3xl bg-white p-6 shadow-sm">
+              <div className="mb-5 flex items-center gap-2">
+                <span>🩺</span>
+                <h2 className="text-xl font-bold">Cabeçalho da produção</h2>
+              </div>
+              <div className="grid gap-4 md:grid-cols-5">
+                <Input label="CNS do profissional" value={cabecalho.cnsProfissional} onChange={(v) => updateCabecalho("cnsProfissional", onlyNumbers(v))} placeholder="Digite o CNS" />
+                <Input label="CNES da unidade" value={cabecalho.cnes} onChange={(v) => updateCabecalho("cnes", onlyNumbers(v))} />
+                <Input label="CBO do profissional" value={cabecalho.cbo} onChange={(v) => updateCabecalho("cbo", onlyNumbers(v))} />
+                <Input label="Data do procedimento" type="date" value={cabecalho.dataProcedimento} onChange={(v) => updateCabecalho("dataProcedimento", v)} />
+                <Input label="Competência" value={cabecalho.competencia} onChange={(v) => updateCabecalho("competencia", v)} placeholder="MM/AAAA" />
+              </div>
+            </section>
+
+            <div className="grid gap-6 lg:grid-cols-[420px_1fr]">
+              <section className="rounded-3xl bg-white p-6 shadow-sm">
+                <div className="mb-5 flex items-center gap-2">
+                  <span>👤</span>
+                  <h2 className="text-xl font-bold">Novo lançamento</h2>
+                </div>
+
+                <div className="space-y-4">
+                  <Input label="Nome do paciente" value={form.nome} onChange={(v) => updateForm("nome", v.toUpperCase())} placeholder="Nome completo" />
+                  <Input label="CNS do paciente" value={form.cnsPaciente} onChange={(v) => updateForm("cnsPaciente", onlyNumbers(v))} placeholder="Somente números" />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input label="Nascimento" type="date" value={form.nascimento} onChange={(v) => updateForm("nascimento", v)} />
+                    <Select label="Sexo" value={form.sexo} options={sexoOptions} onChange={(v) => updateForm("sexo", v)} />
+                  </div>
+
+                  <Select label="Raça/Cor" value={form.racaCor} options={racaCorOptions} onChange={(v) => updateForm("racaCor", v)} />
+
+                  <div className="pt-2">
+                    <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                      🏢 Endereço
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <Input label="CEP" value={form.cep} onChange={(v) => updateForm("cep", onlyNumbers(v))} />
+                      <Input label="IBGE" value={form.ibge} onChange={(v) => updateForm("ibge", onlyNumbers(v))} />
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <Input label="Código logradouro" value={form.logradouroCodigo} onChange={(v) => updateForm("logradouroCodigo", onlyNumbers(v))} />
+                      <Input label="Número" value={form.numero} onChange={(v) => updateForm("numero", onlyNumbers(v))} />
+                    </div>
+
+                    <div className="mt-3 space-y-3">
+                      <Input label="Município" value={form.municipio} onChange={(v) => updateForm("municipio", v.toUpperCase())} />
+                      <Input label="Endereço" value={form.endereco} onChange={(v) => updateForm("endereco", v.toUpperCase())} placeholder="Rua, avenida, travessa..." />
+                      <Input label="Bairro" value={form.bairro} onChange={(v) => updateForm("bairro", v.toUpperCase())} />
+                    </div>
+                  </div>
+
+                  <Select label="Procedimento" value={form.procedimento} options={procedimentosBase.map((item) => item.procedimento)} onChange={(v) => updateForm("procedimento", v)} />
+                  <Input label="Código do procedimento" value={form.codigo} onChange={(v) => updateForm("codigo", onlyNumbers(v))} />
+
+                  <button onClick={addRow} className="w-full rounded-2xl bg-slate-900 px-5 py-4 text-base font-semibold text-white hover:bg-slate-700">
+                    + Adicionar produção
+                  </button>
+                </div>
+              </section>
+
+              <section className="rounded-3xl bg-white p-6 shadow-sm">
+                <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <h2 className="text-xl font-bold">Produções lançadas</h2>
+                    <p className="text-sm text-slate-500">Conferência antes da exportação para planilha BPA-I.</p>
+                  </div>
+
+                  <div className="relative w-full md:w-72">
+                    <span className="absolute left-3 top-3 text-slate-400">🔎</span>
+                    <input
+                      className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 outline-none focus:border-slate-400"
+                      placeholder="Buscar paciente, CNS ou código"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-slate-200">
+                  <div className="max-h-[720px] overflow-auto">
+                    <table className="w-full min-w-[1100px] text-left text-sm">
+                      <thead className="sticky top-0 bg-slate-100 text-slate-600">
+                        <tr>
+                          <th className="p-3">Paciente</th>
+                          <th className="p-3">CNS</th>
+                          <th className="p-3">Nascimento</th>
+                          <th className="p-3">Sexo</th>
+                          <th className="p-3">Raça/Cor</th>
+                          <th className="p-3">Endereço</th>
+                          <th className="p-3">Procedimento</th>
+                          <th className="p-3">Código</th>
+                          <th className="p-3">Status</th>
+                          <th className="p-3"></th>
+                        </tr>
+                      </thead>
+
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {filteredRows.length === 0 && (
+                          <tr>
+                            <td colSpan="10" className="p-8 text-center text-slate-500">
+                              Nenhuma produção lançada ainda.
+                            </td>
+                          </tr>
+                        )}
+
+                        {filteredRows.map((row) => {
+                          const pendente = [row.nome, row.cnsPaciente, row.nascimento, row.endereco, row.numero, row.bairro, row.codigo]
+                            .some((value) => !String(value || "").trim());
+
+                          return (
+                            <tr key={row.id} className="hover:bg-slate-50">
+                              <td className="p-3 font-semibold">{row.nome || "-"}</td>
+                              <td className="p-3">{row.cnsPaciente || "-"}</td>
+                              <td className="p-3">{formatDate(row.nascimento)}</td>
+                              <td className="p-3">{row.sexo}</td>
+                              <td className="p-3">{row.racaCor}</td>
+                              <td className="p-3">{row.endereco}, {row.numero} - {row.bairro}</td>
+                              <td className="p-3">{row.procedimento}</td>
+                              <td className="p-3 font-mono">{row.codigo}</td>
+                              <td className="p-3">
+                                <span className={`rounded-full px-3 py-1 text-xs font-semibold ${pendente ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>
+                                  {pendente ? "Pendente" : "Completo"}
+                                </span>
+                              </td>
+                              <td className="p-3">
+                                <button onClick={() => removeRow(row.id)} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-red-500">
+                                  🗑
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function InfoCard({ titulo, valor, icone }) {
+      return (
+        <div className="rounded-3xl bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-4">
+            <div className="rounded-2xl bg-slate-100 p-3 text-xl">{icone}</div>
+            <div>
+              <p className="text-sm text-slate-500">{titulo}</p>
+              <p className="text-2xl font-bold">{valor}</p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function Input({ label, value, onChange, placeholder = "", type = "text" }) {
+      return (
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-semibold text-slate-700">{label}</span>
+          <input
+            type={type}
+            value={value}
+            placeholder={placeholder}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-100"
+          />
+        </label>
+      );
+    }
+
+    function Select({ label, value, options, onChange }) {
+      return (
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-semibold text-slate-700">{label}</span>
+          <select
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-100"
+          >
+            {options.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+      );
+    }
+
+    function onlyNumbers(value) {
+      return String(value || "").replace(/\D/g, "");
+    }
+
+    function formatDate(value) {
+      if (!value) return "-";
+      const [year, month, day] = value.split("-");
+      return `${day}/${month}/${year}`;
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
